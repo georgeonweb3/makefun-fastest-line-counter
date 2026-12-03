@@ -193,17 +193,22 @@ function solve(buf: Buffer): Buffer {
 }
 
 function main(): void {
-  // Grader mode: /input/<id>.in -> /output/<id>.out.
+  // Grader mode: /input/<id>.in -> /output/<id>.out. Outside a container
+  // (the kit's process-driver grade-local) the same dirs arrive as
+  // MAKEFUN_INPUT_DIR / MAKEFUN_OUTPUT_DIR; honor them when set so the
+  // local grade exercises the identical file-mode path the server runs.
+  const inputDir = process.env.MAKEFUN_INPUT_DIR ?? "/input";
+  const outputDir = process.env.MAKEFUN_OUTPUT_DIR ?? "/output";
   let buf: Buffer | undefined;
   let outPath: string | null = null;
-  if (existsSync("/input")) {
-    const names = readdirSync("/input").sort();
+  if (existsSync(inputDir)) {
+    const names = readdirSync(inputDir).sort();
     const name = names.find((n) => n.endsWith(".in")) ?? names[0];
     if (name) {
-      buf = readFileSync("/input/" + name);
+      buf = readFileSync(inputDir + "/" + name);
       const id = name.endsWith(".in") ? name.slice(0, -3) : name.replace(/\.[^.]*$/, "");
-      mkdirSync("/output", { recursive: true });
-      outPath = "/output/" + id + ".out";
+      mkdirSync(outputDir, { recursive: true });
+      outPath = outputDir + "/" + id + ".out";
     }
   }
   // Local fallback (never taken under the grader, where /input is mounted):
