@@ -81,20 +81,35 @@ class LineTable {
 
   add(start: number, len: number): void {
     const buf = this.buf;
-    // hash: 4-byte chunks, FNV-style multiply, avalanche
+    // hash: 4-byte chunks, FNV-style multiply, avalanche. Long lines hash
+    // three 16-byte windows (head, middle, tail) instead of every byte:
+    // equality still runs a full memcmp on a hash+length match, so sampling
+    // can only cost probes, never correctness, and it keeps the per-line
+    // hash cost flat on the long-line corpora where a full scan dominated.
     let h = (0x811c9dc5 ^ len) >>> 0;
     const end = start + len;
-    let i = start;
-    const end4 = start + (len & ~3);
-    while (i < end4) {
-      h ^= buf.readUInt32LE(i);
-      h = Math.imul(h, 0x01000193);
-      i += 4;
-    }
-    while (i < end) {
-      h ^= buf[i];
-      h = Math.imul(h, 0x01000193);
-      i++;
+    if (len <= 48) {
+      let i = start;
+      const end4 = start + (len & ~3);
+      while (i < end4) {
+        h ^= buf.readUInt32LE(i);
+        h = Math.imul(h, 0x01000193);
+        i += 4;
+      }
+      while (i < end) {
+        h ^= buf[i];
+        h = Math.imul(h, 0x01000193);
+        i++;
+      }
+    } else {
+      const mid = start + ((len >> 1) & ~3);
+      for (let w = 0; w < 3; w++) {
+        const base = w === 0 ? start : w === 1 ? mid : end - 16;
+        for (let i = base; i < base + 16; i += 4) {
+          h ^= buf.readUInt32LE(i);
+          h = Math.imul(h, 0x01000193);
+        }
+      }
     }
     h ^= h >>> 16;
     h = Math.imul(h, 0x85ebca6b);
